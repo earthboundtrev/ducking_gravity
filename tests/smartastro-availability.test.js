@@ -231,24 +231,15 @@ test("managed homepage popup destinations exist in index.html", () => {
   assert.doesNotMatch(html, /PNO_nov_14_flyer\.png/);
   assert.doesNotMatch(html, /calendar\?class=2008/);
 
-  const photoStart = html.indexOf('data-slide="0"');
-  const pnoStart = html.indexOf('data-slide="1"');
-  const weeklyStart = html.indexOf('data-slide="2"');
-  assert.ok(
-    photoStart !== -1 && pnoStart > photoStart && weeklyStart > pnoStart,
-    "expected Aerial Photography, then Parents Night Out, then weekly classes",
-  );
+  assert.doesNotMatch(html, /aerial_photography_2026\.jpg/);
+  assert.doesNotMatch(html, /Aerial Photography \(manual promo\)/);
+  assert.doesNotMatch(html, /calendar\?class=2012/);
 
-  const photoSlide = html.slice(photoStart, pnoStart);
-  assert.match(photoSlide, /aerial_photography_2026\.jpg/);
-  for (const classId of [2012, 2013, 2014, 2015, 2017, 2018]) {
-    assert.match(photoSlide, new RegExp(`calendar\\?class=${classId}`));
-  }
-  assert.doesNotMatch(photoSlide, /calendar\?class=2020/);
-  assert.doesNotMatch(
-    photoSlide,
-    /data-smartastro-popup-destination=/,
-    "photography promo slide should stay manual",
+  const pnoStart = html.indexOf('data-slide="0"');
+  const weeklyStart = html.indexOf('data-slide="1"');
+  assert.ok(
+    pnoStart !== -1 && weeklyStart > pnoStart,
+    "expected Parents Night Out, then weekly classes",
   );
 
   const pnoSlide = html.slice(pnoStart, weeklyStart);
@@ -260,7 +251,7 @@ test("managed homepage popup destinations exist in index.html", () => {
 
   assert.match(
     html,
-    /<div class="popup-carousel-slide" data-slide="2" data-smartastro-popup-destination="homepage-all-classes-week">/,
+    /<div class="popup-carousel-slide" data-slide="1" data-smartastro-popup-destination="homepage-all-classes-week">/,
   );
   assert.equal(
     (html.match(/data-smartastro-popup-destination="/g) || []).length,
@@ -283,17 +274,14 @@ test("events page features Parents Night Out on December 12", () => {
   assert.doesNotMatch(html, /calendar\?class=1908/);
 });
 
-test("events page features Aerial Photography before Parents Night Out", () => {
+test("events page no longer features passed Aerial Photography", () => {
   const html = fs.readFileSync(path.join(PROJECT_ROOT, "events.html"), "utf8");
-  const photoAt = html.indexOf('id="aerial-photography"');
+  assert.doesNotMatch(html, /id="aerial-photography"/);
+  assert.doesNotMatch(html, /aerial_photography_2026\.jpg/);
+  assert.doesNotMatch(html, /calendar\?class=2012/);
   const pnoAt = html.indexOf('id="parents-night-out"');
   const classesAt = html.indexOf("Classes & Workshops");
-  assert.ok(photoAt !== -1 && pnoAt > photoAt && classesAt > pnoAt);
-  assert.match(html, /aerial_photography_2026\.jpg/);
-  for (const classId of [2012, 2013, 2014, 2015, 2017, 2018]) {
-    assert.match(html, new RegExp(`calendar\\?class=${classId}`));
-  }
-  assert.doesNotMatch(html, /calendar\?class=2020/);
+  assert.ok(pnoAt !== -1 && classesAt > pnoAt);
 });
 
 test("homepage popup ACT dropdown uses expanded ACT label (#13, #17)", () => {
