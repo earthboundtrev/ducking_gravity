@@ -16,6 +16,21 @@ if n != 1:
     raise SystemExit(f"index.html: expected 1 PNO slide removal, got {n}")
 
 index = index.replace(
+    "<!-- Slide 2: Sleigh the Sky (manual promo) -->",
+    "<!-- Slide 1: Sleigh the Sky (manual promo) -->",
+    1,
+)
+index, n_re = re.subn(
+    r"(<!-- Slide 1: Sleigh the Sky \(manual promo\) -->\s*)"
+    r'<div class="popup-carousel-slide" data-slide="1">',
+    r'\1<div class="popup-carousel-slide active" data-slide="0">',
+    index,
+    count=1,
+)
+if n_re != 1:
+    raise SystemExit(f"index.html: expected 1 Sleigh slide renumber, got {n_re}")
+
+index = index.replace(
     "<!-- Slide 3: All classes for the week of 6/29 -->",
     "<!-- Slide 2: All classes for the week of 6/29 -->",
     1,
