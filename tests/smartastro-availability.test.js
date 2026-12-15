@@ -231,24 +231,20 @@ test("managed homepage popup destinations exist in index.html", () => {
   assert.doesNotMatch(html, /PNO_nov_14_flyer\.png/);
   assert.doesNotMatch(html, /calendar\?class=2008/);
 
+  assert.doesNotMatch(html, /PNO_dec_12_flyer\.png/);
+  assert.doesNotMatch(html, /Parents Night Out \(manual promo\)/);
+  assert.doesNotMatch(html, /calendar\?class=2009/);
+
   assert.doesNotMatch(html, /aerial_photography_2026\.jpg/);
   assert.doesNotMatch(html, /Aerial Photography \(manual promo\)/);
   assert.doesNotMatch(html, /calendar\?class=2012/);
 
-  const pnoStart = html.indexOf('data-slide="0"');
-  const sleighStart = html.indexOf('data-slide="1"');
-  const weeklyStart = html.indexOf('data-slide="2"');
+  const sleighStart = html.indexOf('data-slide="0"');
+  const weeklyStart = html.indexOf('data-slide="1"');
   assert.ok(
-    pnoStart !== -1 && sleighStart > pnoStart && weeklyStart > sleighStart,
-    "expected Parents Night Out, then Sleigh the Sky, then weekly classes",
+    sleighStart !== -1 && weeklyStart > sleighStart,
+    "expected Sleigh the Sky, then weekly classes",
   );
-
-  const pnoSlide = html.slice(pnoStart, sleighStart);
-  assert.match(pnoSlide, /PNO_dec_12_flyer\.png/);
-  assert.match(pnoSlide, /calendar\?class=2009/);
-  assert.match(pnoSlide, /Sign up!/);
-  assert.doesNotMatch(pnoSlide, /data-smartastro-popup-destination=/);
-  assert.doesNotMatch(pnoSlide, /popup-text/);
 
   const sleighSlide = html.slice(sleighStart, weeklyStart);
   assert.match(sleighSlide, /sleigh_the_sky_dec_2026\.png/);
@@ -259,7 +255,7 @@ test("managed homepage popup destinations exist in index.html", () => {
 
   assert.match(
     html,
-    /<div class="popup-carousel-slide" data-slide="2" data-smartastro-popup-destination="homepage-all-classes-week">/,
+    /<div class="popup-carousel-slide" data-slide="1" data-smartastro-popup-destination="homepage-all-classes-week">/,
   );
   assert.equal(
     (html.match(/data-smartastro-popup-destination="/g) || []).length,
@@ -268,12 +264,12 @@ test("managed homepage popup destinations exist in index.html", () => {
   );
 });
 
-test("events page features Parents Night Out on December 12", () => {
+test("events page no longer features passed Parents Night Out", () => {
   const html = fs.readFileSync(path.join(PROJECT_ROOT, "events.html"), "utf8");
-  assert.match(html, /id="parents-night-out"/);
-  assert.match(html, /PNO_dec_12_flyer\.png/);
-  assert.match(html, /calendar\?class=2009/);
-  assert.match(html, /December 12, 2026/);
+  assert.doesNotMatch(html, /id="parents-night-out"/);
+  assert.doesNotMatch(html, /PNO_dec_12_flyer\.png/);
+  assert.doesNotMatch(html, /calendar\?class=2009/);
+  assert.doesNotMatch(html, /December 12, 2026/);
   assert.doesNotMatch(html, /PNO_nov_14_flyer\.png/);
   assert.doesNotMatch(html, /calendar\?class=2008/);
   assert.doesNotMatch(html, /There are no camps or special events scheduled right now/);
@@ -289,12 +285,11 @@ test("events page no longer features passed Aerial Photography", () => {
   assert.doesNotMatch(html, /calendar\?class=2012/);
 });
 
-test("events page features Sleigh the Sky after Parents Night Out", () => {
+test("events page features Sleigh the Sky", () => {
   const html = fs.readFileSync(path.join(PROJECT_ROOT, "events.html"), "utf8");
-  const pnoAt = html.indexOf('id="parents-night-out"');
   const sleighAt = html.indexOf('id="sleigh-the-sky"');
   const classesAt = html.indexOf("Classes & Workshops");
-  assert.ok(pnoAt !== -1 && sleighAt > pnoAt && classesAt > sleighAt);
+  assert.ok(sleighAt !== -1 && classesAt > sleighAt);
   assert.match(html, /sleigh_the_sky_dec_2026\.png/);
   for (const classId of [2108, 2109, 2110, 2111, 2112, 2113]) {
     assert.match(html, new RegExp(`calendar\\?class=${classId}`));
