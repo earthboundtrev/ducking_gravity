@@ -250,7 +250,7 @@ test("renderPopupDestination keeps static markup before sync (#23)", () => {
   assert.equal(slotRoot.children[0], fallback);
 });
 
-test("renderPopupDestination shows persistent homeschool empty groups after sync (#23)", () => {
+test("renderPopupDestination does not add empty homeschool groups after sync", () => {
   const { renderPopupDestination } = loadPopupHelpers();
   const { slide, slotRoot } = createPopupSlide();
 
@@ -267,12 +267,16 @@ test("renderPopupDestination shows persistent homeschool empty groups after sync
   );
 
   const groups = slotRoot.querySelectorAll(".popup-dropdown-container");
-  assert.equal(groups.length, 3);
+  assert.equal(groups.length, 1);
   assert.equal(groups[0].dataset.smartastroPopupGroup, "silks-foundations");
-  assert.equal(groups[1].dataset.smartastroPopupGroup, "homeschool-foundations");
-  assert.equal(groups[1].dataset.smartastroPopupEmpty, "true");
-  assert.equal(groups[2].dataset.smartastroPopupGroup, "junior-homeschool-foundations");
-  assert.equal(groups[2].dataset.smartastroPopupEmpty, "true");
+  assert.equal(
+    slotRoot.querySelector('[data-smartastro-popup-group="homeschool-foundations"]'),
+    null,
+  );
+  assert.equal(
+    slotRoot.querySelector('[data-smartastro-popup-group="junior-homeschool-foundations"]'),
+    null,
+  );
 });
 
 test("renderPopupDestination replaces homeschool empty state when slots arrive (#23)", () => {

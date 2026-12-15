@@ -157,11 +157,8 @@
     "ACT! Classes": "Aerial Competitive Team (ACT!) Classes",
   };
 
-  /** Always show these popup groups when sync has run; empty state when no slots in payload (#23). */
-  const POPUP_PERSISTENT_EMPTY_GROUPS = [
-    { groupKey: "homeschool-foundations", groupLabel: "Homeschool Foundations" },
-    { groupKey: "junior-homeschool-foundations", groupLabel: "Junior Homeschool Foundations" },
-  ];
+  /** Popup groups that stay visible after sync even with no slots. Empty while homeschool is paused. */
+  const POPUP_PERSISTENT_EMPTY_GROUPS = [];
 
   const POPUP_EMPTY_GROUP_MESSAGE = "No classes this week.";
 

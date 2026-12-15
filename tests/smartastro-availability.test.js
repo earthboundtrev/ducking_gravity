@@ -1078,37 +1078,38 @@ test("index.html wires homepage popup destinations (#302)", () => {
   assert.doesNotMatch(indexHtml, /data-smartastro-popup-destination="homepage-silks-week"/);
 });
 
-test("homepage popup includes homeschool dropdown shells (#23)", () => {
+test("homepage popup omits paused homeschool dropdowns", () => {
   const indexHtml = fs.readFileSync(path.join(PROJECT_ROOT, "index.html"), "utf8");
+  const popupJs = fs.readFileSync(path.join(PROJECT_ROOT, "js/smartastro-availability.js"), "utf8");
 
-  assert.match(
-    indexHtml,
-    /data-smartastro-popup-group="homeschool-foundations"[\s\S]*?Homeschool Foundations/,
-  );
-  assert.match(
-    indexHtml,
-    /data-smartastro-popup-group="junior-homeschool-foundations"[\s\S]*?Junior Homeschool Foundations/,
-  );
-  assert.match(indexHtml, /popup-slot-empty[\s\S]*?No classes this week\./);
+  assert.doesNotMatch(indexHtml, /data-smartastro-popup-group="homeschool-foundations"/);
+  assert.doesNotMatch(indexHtml, /data-smartastro-popup-group="junior-homeschool-foundations"/);
+  assert.doesNotMatch(indexHtml, /Homeschool Foundations/);
+  assert.match(popupJs, /const POPUP_PERSISTENT_EMPTY_GROUPS = \[\];/);
 });
 
-test("homepage programs grid includes Homeschool Classes card (#25)", () => {
+test("homepage programs grid omits paused Homeschool Classes card", () => {
   const indexHtml = fs.readFileSync(path.join(PROJECT_ROOT, "index.html"), "utf8");
   const services = indexHtml.match(/<section id="services"[\s\S]*?<\/section>/);
   assert.ok(services, "index.html is missing the Programs / services section");
+  assert.doesNotMatch(services[0], /<h3>Homeschool Classes<\/h3>/);
+  assert.doesNotMatch(services[0], /homeschool\.html/);
+});
 
-  const homeschoolCard = services[0].match(
-    /<div class="service-card"[^>]*onclick="window\.location\.href='homeschool\.html'"[\s\S]*?<h3>Homeschool Classes<\/h3>[\s\S]*?<\/div>/,
-  );
-  assert.ok(
-    homeschoolCard,
-    "Programs grid is missing the Homeschool Classes service-card that links to homeschool.html",
-  );
+test("paused Homeschool class surfaces stay off public site", () => {
+  const indexHtml = fs.readFileSync(path.join(PROJECT_ROOT, "index.html"), "utf8");
+  const eventsHtml = fs.readFileSync(path.join(PROJECT_ROOT, "events.html"), "utf8");
+  const silksHtml = fs.readFileSync(path.join(PROJECT_ROOT, "silks.html"), "utf8");
+  const juniorsHtml = fs.readFileSync(path.join(PROJECT_ROOT, "juniors.html"), "utf8");
+  const netlifyToml = fs.readFileSync(path.join(PROJECT_ROOT, "netlify.toml"), "utf8");
 
-  const card = homeschoolCard[0];
-  assert.match(card, /<a href="homeschool\.html" class="cta-button">Learn More<\/a>/);
-  assert.match(card, /Homeschool Foundations \(ages 9\+\)/);
-  assert.match(card, /Junior Homeschool Foundations \(ages 4 through 8\)/);
+  assert.ok(fs.existsSync(path.join(PROJECT_ROOT, "homeschool.html")), "homeschool.html kept in repo");
+  assert.doesNotMatch(indexHtml, /href="homeschool\.html"/);
+  assert.doesNotMatch(eventsHtml, /href="homeschool\.html"/);
+  assert.doesNotMatch(eventsHtml, /<strong>Homeschool Classes<\/strong>/);
+  assert.doesNotMatch(silksHtml, /href="homeschool\.html"/);
+  assert.doesNotMatch(juniorsHtml, /href="homeschool\.html"/);
+  assert.match(netlifyToml, /from = "\/homeschool\.html"[\s\S]*?force = true[\s\S]*?status = 301/);
 });
 
 test("retired Lyra class surfaces stay off public site (#21)", () => {
