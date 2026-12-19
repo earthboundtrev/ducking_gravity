@@ -81,9 +81,20 @@
     return createOpenButton(slot, className);
   }
 
+  function isManualPromoPopupSlot(slotElement) {
+    if (!slotElement || !slotElement.classList || !slotElement.classList.contains("popup-slot")) {
+      return false;
+    }
+    if (typeof slotElement.closest !== "function") return false;
+    return !slotElement.closest("[data-smartastro-popup-destination]");
+  }
+
   function applyPopupSlotState(slotElement, slot) {
     const currentButton = slotElement.querySelector(".popup-slot-button");
     if (!currentButton) return;
+    // Flyer/promo slides are not part of the week destination. A stale
+    // removed tombstone must not replace Sign up! with Class Removed.
+    if (slot && slot.removed && isManualPromoPopupSlot(slotElement)) return;
 
     const nextButton = createSlotButton(slot);
     currentButton.replaceWith(nextButton);
@@ -146,11 +157,8 @@
     "ACT! Classes": "Aerial Competitive Team (ACT!) Classes",
   };
 
-  /** Always show these popup groups when sync has run; empty state when no slots in payload (#23). */
-  const POPUP_PERSISTENT_EMPTY_GROUPS = [
-    { groupKey: "homeschool-foundations", groupLabel: "Homeschool Foundations" },
-    { groupKey: "junior-homeschool-foundations", groupLabel: "Junior Homeschool Foundations" },
-  ];
+  /** Popup groups that stay visible after sync even with no slots. Empty while homeschool is paused. */
+  const POPUP_PERSISTENT_EMPTY_GROUPS = [];
 
   const POPUP_EMPTY_GROUP_MESSAGE = "No classes this week.";
 

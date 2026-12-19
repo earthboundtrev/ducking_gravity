@@ -219,21 +219,81 @@ test("managed homepage popup destinations exist in index.html", () => {
   assert.doesNotMatch(html, /data-smartastro-popup-destination="homepage-lyra"/);
   assert.doesNotMatch(html, /data-smartastro-popup-destination="homepage-silks-week"/);
   assert.doesNotMatch(html, /PNO_july_25_flyer\.png/);
-  assert.doesNotMatch(html, /Parents Night Out/);
 
   assert.doesNotMatch(html, /national_night_out\.jpeg/);
   assert.doesNotMatch(html, /National Night Out/);
   assert.doesNotMatch(html, /calendar\?class=1649/);
 
+  assert.doesNotMatch(html, /showcase_autmmn_in_the_air\.png/);
+  assert.doesNotMatch(html, /Autumn in the Air/);
+  assert.doesNotMatch(html, /calendar\?class=1908/);
+
+  assert.doesNotMatch(html, /PNO_nov_14_flyer\.png/);
+  assert.doesNotMatch(html, /calendar\?class=2008/);
+
+  assert.doesNotMatch(html, /PNO_dec_12_flyer\.png/);
+  assert.doesNotMatch(html, /Parents Night Out \(manual promo\)/);
+  assert.doesNotMatch(html, /calendar\?class=2009/);
+
+  assert.doesNotMatch(html, /aerial_photography_2026\.jpg/);
+  assert.doesNotMatch(html, /Aerial Photography \(manual promo\)/);
+  assert.doesNotMatch(html, /calendar\?class=2012/);
+
+  const sleighStart = html.indexOf('data-slide="0"');
+  const weeklyStart = html.indexOf('data-slide="1"');
+  assert.ok(
+    sleighStart !== -1 && weeklyStart > sleighStart,
+    "expected Sleigh the Sky, then weekly classes",
+  );
+
+  const sleighSlide = html.slice(sleighStart, weeklyStart);
+  assert.match(sleighSlide, /sleigh_the_sky_dec_2026\.png/);
+  for (const classId of [2108, 2109, 2110, 2111, 2112, 2113]) {
+    assert.match(sleighSlide, new RegExp(`calendar\\?class=${classId}`));
+  }
+  assert.doesNotMatch(sleighSlide, /data-smartastro-popup-destination=/);
+
   assert.match(
     html,
-    /<div class="popup-carousel-slide active" data-slide="0" data-smartastro-popup-destination="homepage-all-classes-week">/,
+    /<div class="popup-carousel-slide" data-slide="1" data-smartastro-popup-destination="homepage-all-classes-week">/,
   );
   assert.equal(
     (html.match(/data-smartastro-popup-destination="/g) || []).length,
     1,
     "expected single homepage popup destination after Lyra retirement (#21)",
   );
+});
+
+test("events page no longer features passed Parents Night Out", () => {
+  const html = fs.readFileSync(path.join(PROJECT_ROOT, "events.html"), "utf8");
+  assert.doesNotMatch(html, /id="parents-night-out"/);
+  assert.doesNotMatch(html, /PNO_dec_12_flyer\.png/);
+  assert.doesNotMatch(html, /calendar\?class=2009/);
+  assert.doesNotMatch(html, /December 12, 2026/);
+  assert.doesNotMatch(html, /PNO_nov_14_flyer\.png/);
+  assert.doesNotMatch(html, /calendar\?class=2008/);
+  assert.doesNotMatch(html, /There are no camps or special events scheduled right now/);
+  assert.doesNotMatch(html, /id="showcase-autumn-in-the-air"/);
+  assert.doesNotMatch(html, /showcase_autmmn_in_the_air\.png/);
+  assert.doesNotMatch(html, /calendar\?class=1908/);
+});
+
+test("events page no longer features passed Aerial Photography", () => {
+  const html = fs.readFileSync(path.join(PROJECT_ROOT, "events.html"), "utf8");
+  assert.doesNotMatch(html, /id="aerial-photography"/);
+  assert.doesNotMatch(html, /aerial_photography_2026\.jpg/);
+  assert.doesNotMatch(html, /calendar\?class=2012/);
+});
+
+test("events page features Sleigh the Sky", () => {
+  const html = fs.readFileSync(path.join(PROJECT_ROOT, "events.html"), "utf8");
+  const sleighAt = html.indexOf('id="sleigh-the-sky"');
+  const classesAt = html.indexOf("Classes & Workshops");
+  assert.ok(sleighAt !== -1 && classesAt > sleighAt);
+  assert.match(html, /sleigh_the_sky_dec_2026\.png/);
+  for (const classId of [2108, 2109, 2110, 2111, 2112, 2113]) {
+    assert.match(html, new RegExp(`calendar\\?class=${classId}`));
+  }
 });
 
 test("homepage popup ACT dropdown uses expanded ACT label (#13, #17)", () => {
@@ -632,6 +692,82 @@ test("marks removed schedules with a tombstone slot (#270)", () => {
   assert.equal(state.slots["1440"].isFull, false);
 });
 
+test("removedScheduleIds do not tombstone manual promo class IDs (Parents Night Out 2008)", () => {
+  const payload = parsePayload(
+    JSON.stringify({
+      source: "smartastro",
+      generatedAt: "2026-10-30T06:00:00.000Z",
+      updates: [],
+      removedScheduleIds: [2008, 1440],
+    }),
+  );
+
+  const { state, summary } = mergeSlotState(null, payload);
+  assert.equal(summary.removed, 1);
+  assert.equal(summary.skippedUnknownRemoved, 1);
+  assert.equal(state.slots["1440"].removed, true);
+  assert.equal(state.slots["2008"], undefined);
+});
+
+test("prunes existing removed tombstones for unknown promo IDs (Parents Night Out 2008)", () => {
+  const payload = parsePayload(
+    JSON.stringify({
+      source: "smartastro",
+      generatedAt: "2026-10-30T06:00:00.000Z",
+      updates: [{ scheduleId: 1440, isFull: false, availableSpots: 2, isClosed: false }],
+    }),
+  );
+
+  const { state, summary } = mergeSlotState(
+    {
+      slots: {
+        2008: {
+          scheduleId: 2008,
+          removed: true,
+          hasEnded: true,
+          isFull: false,
+          isClosed: false,
+          availableSpots: 0,
+        },
+        1440: {
+          scheduleId: 1440,
+          removed: true,
+          hasEnded: true,
+          isFull: false,
+          isClosed: false,
+          availableSpots: 0,
+        },
+      },
+    },
+    payload,
+  );
+
+  assert.equal(summary.prunedUnknownRemoved, 1);
+  assert.equal(state.slots["2008"], undefined);
+  assert.equal(state.slots["1440"].isFull, false);
+  assert.equal(state.slots["1440"].removed, undefined);
+});
+
+test("public state omits unknown promo removed tombstones so PNO stays bookable", () => {
+  const response = publicState(
+    {
+      slots: {
+        2008: { scheduleId: 2008, removed: true, hasEnded: true },
+        1440: { scheduleId: 1440, removed: true, hasEnded: true },
+      },
+      updatedAt: "2026-10-30T06:00:00.000Z",
+      generatedAt: null,
+    },
+    emptyPopupState(),
+    emptyManagedState(),
+  );
+
+  assert.equal(response.slots["2008"], undefined);
+  assert.equal(response.slots["1440"].removed, true);
+  assert.ok(!response.manifest.scheduleIds.includes(2008));
+  assert.ok(response.manifest.scheduleIds.includes(1440));
+});
+
 test("public state exposes managed destinations and combined manifest", () => {
   const upsertPayload = parseInWindowUpsert();
   const { state: managedState } = upsertManagedSlot(emptyManagedState(), upsertPayload);
@@ -942,37 +1078,38 @@ test("index.html wires homepage popup destinations (#302)", () => {
   assert.doesNotMatch(indexHtml, /data-smartastro-popup-destination="homepage-silks-week"/);
 });
 
-test("homepage popup includes homeschool dropdown shells (#23)", () => {
+test("homepage popup omits paused homeschool dropdowns", () => {
   const indexHtml = fs.readFileSync(path.join(PROJECT_ROOT, "index.html"), "utf8");
+  const popupJs = fs.readFileSync(path.join(PROJECT_ROOT, "js/smartastro-availability.js"), "utf8");
 
-  assert.match(
-    indexHtml,
-    /data-smartastro-popup-group="homeschool-foundations"[\s\S]*?Homeschool Foundations/,
-  );
-  assert.match(
-    indexHtml,
-    /data-smartastro-popup-group="junior-homeschool-foundations"[\s\S]*?Junior Homeschool Foundations/,
-  );
-  assert.match(indexHtml, /popup-slot-empty[\s\S]*?No classes this week\./);
+  assert.doesNotMatch(indexHtml, /data-smartastro-popup-group="homeschool-foundations"/);
+  assert.doesNotMatch(indexHtml, /data-smartastro-popup-group="junior-homeschool-foundations"/);
+  assert.doesNotMatch(indexHtml, /Homeschool Foundations/);
+  assert.match(popupJs, /const POPUP_PERSISTENT_EMPTY_GROUPS = \[\];/);
 });
 
-test("homepage programs grid includes Homeschool Classes card (#25)", () => {
+test("homepage programs grid omits paused Homeschool Classes card", () => {
   const indexHtml = fs.readFileSync(path.join(PROJECT_ROOT, "index.html"), "utf8");
   const services = indexHtml.match(/<section id="services"[\s\S]*?<\/section>/);
   assert.ok(services, "index.html is missing the Programs / services section");
+  assert.doesNotMatch(services[0], /<h3>Homeschool Classes<\/h3>/);
+  assert.doesNotMatch(services[0], /homeschool\.html/);
+});
 
-  const homeschoolCard = services[0].match(
-    /<div class="service-card"[^>]*onclick="window\.location\.href='homeschool\.html'"[\s\S]*?<h3>Homeschool Classes<\/h3>[\s\S]*?<\/div>/,
-  );
-  assert.ok(
-    homeschoolCard,
-    "Programs grid is missing the Homeschool Classes service-card that links to homeschool.html",
-  );
+test("paused Homeschool class surfaces stay off public site", () => {
+  const indexHtml = fs.readFileSync(path.join(PROJECT_ROOT, "index.html"), "utf8");
+  const eventsHtml = fs.readFileSync(path.join(PROJECT_ROOT, "events.html"), "utf8");
+  const silksHtml = fs.readFileSync(path.join(PROJECT_ROOT, "silks.html"), "utf8");
+  const juniorsHtml = fs.readFileSync(path.join(PROJECT_ROOT, "juniors.html"), "utf8");
+  const netlifyToml = fs.readFileSync(path.join(PROJECT_ROOT, "netlify.toml"), "utf8");
 
-  const card = homeschoolCard[0];
-  assert.match(card, /<a href="homeschool\.html" class="cta-button">Learn More<\/a>/);
-  assert.match(card, /Homeschool Foundations \(ages 9\+\)/);
-  assert.match(card, /Junior Homeschool Foundations \(ages 4 through 8\)/);
+  assert.ok(fs.existsSync(path.join(PROJECT_ROOT, "homeschool.html")), "homeschool.html kept in repo");
+  assert.doesNotMatch(indexHtml, /href="homeschool\.html"/);
+  assert.doesNotMatch(eventsHtml, /href="homeschool\.html"/);
+  assert.doesNotMatch(eventsHtml, /<strong>Homeschool Classes<\/strong>/);
+  assert.doesNotMatch(silksHtml, /href="homeschool\.html"/);
+  assert.doesNotMatch(juniorsHtml, /href="homeschool\.html"/);
+  assert.match(netlifyToml, /from = "\/homeschool\.html"[\s\S]*?force = true[\s\S]*?status = 301/);
 });
 
 test("retired Lyra class surfaces stay off public site (#21)", () => {

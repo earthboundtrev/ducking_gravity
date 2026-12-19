@@ -20,9 +20,25 @@ function createElement(tagName) {
     parent: null,
     removed: false,
     classList: {
-      contains() {
-        return false;
+      contains(name) {
+        return String(element.className || "")
+          .split(/\s+/)
+          .includes(name);
       },
+    },
+    closest(selector) {
+      let node = element;
+      while (node) {
+        if (
+          selector === "[data-smartastro-popup-destination]" &&
+          node.dataset &&
+          node.dataset.smartastroPopupDestination
+        ) {
+          return node;
+        }
+        node = node.parent;
+      }
+      return null;
     },
     append(...nodes) {
       for (const node of nodes) {
@@ -140,6 +156,7 @@ function loadPopupHelpers() {
     `${body}
 module.exports = {
   renderPopupDestination,
+  applyPopupSlotState,
 };`,
     sandbox,
   );
@@ -173,6 +190,53 @@ function sampleHomeschoolSlot(scheduleId, groupKey, groupLabel) {
   };
 }
 
+test("manual promo popup slots ignore removed tombstones so PNO stays Sign up", () => {
+  const { applyPopupSlotState } = loadPopupHelpers();
+  const slot = createElement("div");
+  slot.className = "popup-slot";
+  slot.dataset.smartastroScheduleId = "2008";
+  const button = createElement("a");
+  button.className = "popup-slot-button";
+  button.textContent = "Sign up!";
+  slot.appendChild(button);
+
+  applyPopupSlotState(slot, {
+    scheduleId: 2008,
+    removed: true,
+    hasEnded: true,
+    isFull: false,
+    isClosed: false,
+  });
+
+  assert.equal(slot.children[0], button);
+  assert.equal(slot.children[0].textContent, "Sign up!");
+});
+
+test("managed week popup slots still show Class Removed for tombstones", () => {
+  const { applyPopupSlotState } = loadPopupHelpers();
+  const slide = createElement("div");
+  slide.dataset.smartastroPopupDestination = "homepage-all-classes-week";
+  const slot = createElement("div");
+  slot.className = "popup-slot";
+  slot.dataset.smartastroScheduleId = "1440";
+  const button = createElement("a");
+  button.className = "popup-slot-button";
+  button.textContent = "Sign up!";
+  slot.appendChild(button);
+  slide.appendChild(slot);
+
+  applyPopupSlotState(slot, {
+    scheduleId: 1440,
+    removed: true,
+    hasEnded: true,
+    isFull: false,
+    isClosed: false,
+  });
+
+  assert.notEqual(slot.children[0], button);
+  assert.equal(slot.children[0].children[0].textContent, "Class Removed");
+});
+
 test("renderPopupDestination keeps static markup before sync (#23)", () => {
   const { renderPopupDestination } = loadPopupHelpers();
   const { slide, slotRoot } = createPopupSlide();
@@ -186,7 +250,7 @@ test("renderPopupDestination keeps static markup before sync (#23)", () => {
   assert.equal(slotRoot.children[0], fallback);
 });
 
-test("renderPopupDestination shows persistent homeschool empty groups after sync (#23)", () => {
+test("renderPopupDestination does not add empty homeschool groups after sync", () => {
   const { renderPopupDestination } = loadPopupHelpers();
   const { slide, slotRoot } = createPopupSlide();
 
@@ -203,12 +267,16 @@ test("renderPopupDestination shows persistent homeschool empty groups after sync
   );
 
   const groups = slotRoot.querySelectorAll(".popup-dropdown-container");
-  assert.equal(groups.length, 3);
+  assert.equal(groups.length, 1);
   assert.equal(groups[0].dataset.smartastroPopupGroup, "silks-foundations");
-  assert.equal(groups[1].dataset.smartastroPopupGroup, "homeschool-foundations");
-  assert.equal(groups[1].dataset.smartastroPopupEmpty, "true");
-  assert.equal(groups[2].dataset.smartastroPopupGroup, "junior-homeschool-foundations");
-  assert.equal(groups[2].dataset.smartastroPopupEmpty, "true");
+  assert.equal(
+    slotRoot.querySelector('[data-smartastro-popup-group="homeschool-foundations"]'),
+    null,
+  );
+  assert.equal(
+    slotRoot.querySelector('[data-smartastro-popup-group="junior-homeschool-foundations"]'),
+    null,
+  );
 });
 
 test("renderPopupDestination replaces homeschool empty state when slots arrive (#23)", () => {

@@ -35,6 +35,19 @@
   status = 301
   force = true
 
+# Homeschool classes paused — keep homeschool.html in repo; do not serve publicly
+[[redirects]]
+  from = "/homeschool.html"
+  to = "/index.html"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "/homeschool"
+  to = "/index.html"
+  status = 301
+  force = true
+
 # This catch-all is for SPA routing - it only applies if no file matches
 [[redirects]]
   from = "/*"
