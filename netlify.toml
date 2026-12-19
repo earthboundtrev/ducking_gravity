@@ -9,7 +9,8 @@
 # Security headers (#39)
 # Third-party origins inventoried from all HTML/JS/CSS (resource loads only):
 #   - fonts.googleapis.com / fonts.gstatic.com  (Inter stylesheet + font files)
-#   - www.google.com / www.gstatic.com          (reCAPTCHA script, frames, assets)
+#   - www.google.com / www.gstatic.com / recaptcha.google.com
+#     (reCAPTCHA script, checkbox + challenge frames, assets)
 #   - pub-e15e2775d3f24830848d85fb53d029c8.r2.dev  (logo, gallery, popup images)
 # Navigation-only links (smartastro.app, buy.stripe.com, social, maps) do not
 # need CSP allowlisting. Inline script/style attributes require 'unsafe-inline'
@@ -18,7 +19,7 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https://pub-e15e2775d3f24830848d85fb53d029c8.r2.dev https://www.gstatic.com https://www.google.com; connect-src 'self' https://www.google.com https://www.gstatic.com; frame-src https://www.google.com https://www.gstatic.com; worker-src 'self' blob:; upgrade-insecure-requests"
+    Content-Security-Policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://www.gstatic.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https://pub-e15e2775d3f24830848d85fb53d029c8.r2.dev https://www.gstatic.com https://www.google.com; connect-src 'self' https://www.google.com https://www.gstatic.com https://recaptcha.google.com; frame-src https://www.google.com https://www.gstatic.com https://recaptcha.google.com; worker-src 'self' blob:; upgrade-insecure-requests"
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
@@ -81,6 +82,12 @@
 
 [[redirects]]
   from = "/.env"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/.env.example"
   to = "/404.html"
   status = 404
   force = true

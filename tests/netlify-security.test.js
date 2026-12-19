@@ -45,6 +45,13 @@ function headerValue(headersBody, name) {
   return m[1];
 }
 
+function cspDirective(csp, name) {
+  const parts = csp.split(";").map((part) => part.trim());
+  const match = parts.find((part) => part === name || part.startsWith(`${name} `));
+  assert.ok(match, `CSP missing directive ${name}`);
+  return match;
+}
+
 test("security headers block exists for /* (#39)", () => {
   const headers = headersForAll();
   assert.match(headers, /\[headers\.values\]/);
@@ -57,13 +64,36 @@ test("security headers block exists for /* (#39)", () => {
 
   assert.match(csp, /default-src 'self'/);
   assert.match(csp, /frame-ancestors 'none'/);
-  assert.match(csp, /https:\/\/www\.google\.com/);
-  assert.match(csp, /https:\/\/www\.gstatic\.com/);
-  assert.match(csp, /https:\/\/fonts\.googleapis\.com/);
-  assert.match(csp, /https:\/\/fonts\.gstatic\.com/);
-  assert.match(csp, /https:\/\/pub-e15e2775d3f24830848d85fb53d029c8\.r2\.dev/);
-  assert.match(csp, /script-src[^;]*'unsafe-inline'/);
-  assert.match(csp, /style-src[^;]*'unsafe-inline'/);
+
+  const scriptSrc = cspDirective(csp, "script-src");
+  assert.match(scriptSrc, /'self'/);
+  assert.match(scriptSrc, /'unsafe-inline'/);
+  assert.match(scriptSrc, /https:\/\/www\.google\.com/);
+  assert.match(scriptSrc, /https:\/\/www\.gstatic\.com/);
+
+  const styleSrc = cspDirective(csp, "style-src");
+  assert.match(styleSrc, /'unsafe-inline'/);
+  assert.match(styleSrc, /https:\/\/fonts\.googleapis\.com/);
+  assert.match(styleSrc, /https:\/\/www\.gstatic\.com/);
+
+  const fontSrc = cspDirective(csp, "font-src");
+  assert.match(fontSrc, /https:\/\/fonts\.gstatic\.com/);
+
+  const imgSrc = cspDirective(csp, "img-src");
+  assert.match(imgSrc, /https:\/\/pub-e15e2775d3f24830848d85fb53d029c8\.r2\.dev/);
+  assert.match(imgSrc, /https:\/\/www\.gstatic\.com/);
+  assert.match(imgSrc, /https:\/\/www\.google\.com/);
+
+  const connectSrc = cspDirective(csp, "connect-src");
+  assert.match(connectSrc, /'self'/);
+  assert.match(connectSrc, /https:\/\/www\.google\.com/);
+  assert.match(connectSrc, /https:\/\/www\.gstatic\.com/);
+  assert.match(connectSrc, /https:\/\/recaptcha\.google\.com/);
+
+  const frameSrc = cspDirective(csp, "frame-src");
+  assert.match(frameSrc, /https:\/\/www\.google\.com/);
+  assert.match(frameSrc, /https:\/\/www\.gstatic\.com/);
+  assert.match(frameSrc, /https:\/\/recaptcha\.google\.com/);
 
   assert.equal(xfo, "DENY");
   assert.equal(xcto, "nosniff");
@@ -87,6 +117,7 @@ test("non-public paths are force-404 blocked (#38)", () => {
     "/package-lock.json",
     "/README.md",
     "/.env",
+    "/.env.example",
     "/.env.*",
     "/.cursor/*",
     "/.github/*",
@@ -101,6 +132,14 @@ test("non-public paths are force-404 blocked (#38)", () => {
     assert.equal(rule.status, 404, `${from} should return 404`);
     assert.equal(rule.force, true, `${from} must use force = true`);
     assert.equal(rule.to, "/404.html", `${from} should rewrite to /404.html`);
+  }
+
+  // Netlify Functions live under /.netlify/functions/* — never block that prefix.
+  for (const rule of redirects) {
+    assert.ok(
+      !rule.from?.startsWith("/.netlify"),
+      `must not block Netlify Functions path: ${rule.from}`,
+    );
   }
 });
 
