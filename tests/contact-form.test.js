@@ -7,11 +7,24 @@ const { pathToFileURL } = require("node:url");
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 const {
   DEFAULT_INBOX,
+  FIELD_TOO_LONG_ERROR,
+  MAX_MESSAGE,
+  MAX_NAME,
+  MAX_SUBJECT,
+  OUTBOUND_TIMEOUT_MS,
+  UNKNOWN_CLIENT_IP,
   buildEmail,
   clientIpFromHeaders,
   createRateLimiter,
+  defaultSendResendEmail,
+  defaultVerifyCaptcha,
   handleContactForm,
+  isAllowedOriginHeader,
+  isAllowedSiteHostname,
+  isJsonContentType,
   parseFormPayload,
+  sanitizeDisplayName,
+  stripHeaderNewlines,
 } = require("../netlify/functions/lib/contact-form.js");
 const client = require("../js/contact-form.js");
 
@@ -37,6 +50,17 @@ const CONFIGURED_ENV = {
 
 function parseBody(response) {
   return JSON.parse(response.body);
+}
+
+function jsonRequest(body, headers = {}) {
+  return new Request("https://duckinggravity.com/api/contact", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...headers,
+    },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
 }
 
 test("parseFormPayload accepts the public contact fields (#20)", () => {
@@ -159,7 +183,7 @@ test("handleContactForm rate-limits repeat posts from the same IP (#20)", async 
   assert.equal(limited.statusCode, 429);
 });
 
-test("clientIpFromHeaders prefers Netlify connection IP (#20)", () => {
+test("clientIpFromHeaders prefers Netlify connection IP and ignores x-forwarded-for (#37 M1)", () => {
   assert.equal(
     clientIpFromHeaders({
       "x-nf-client-connection-ip": "198.51.100.4",
@@ -167,6 +191,14 @@ test("clientIpFromHeaders prefers Netlify connection IP (#20)", () => {
     }),
     "198.51.100.4",
   );
+  assert.equal(
+    clientIpFromHeaders({
+      "x-forwarded-for": "203.0.113.8",
+    }),
+    UNKNOWN_CLIENT_IP,
+  );
+  assert.equal(clientIpFromHeaders({}), UNKNOWN_CLIENT_IP);
+  assert.equal(clientIpFromHeaders(null), UNKNOWN_CLIENT_IP);
 });
 
 test("contact-form wrapper limits request bodies before buffering (#20)", async () => {
@@ -188,6 +220,7 @@ test("shared client helper validates the same visitor fields (#20)", () => {
   assert.equal(client.validateEmail("ada@example.com"), true);
   assert.equal(client.validatePhone("540-555-0100"), true);
   assert.equal(client.validatePhone("nope"), false);
+  assert.equal(client.validateEmail("<ada@example.com>"), false);
 });
 
 test("shared client resets reCAPTCHA after send success or failure (#20)", () => {
@@ -227,4 +260,234 @@ test("EmailJS build injection is gone from Netlify config (#20)", () => {
   assert.match(envExample, /RESEND_API_KEY=/);
   assert.match(envExample, /RECAPTCHA_SECRET_KEY=/);
   assert.doesNotMatch(envExample, /EMAILJS_/);
+});
+
+// --- #37 hardening follow-ups ---
+
+test("M1: empty client IP is rate-limited via shared unknown bucket (#37)", async () => {
+  const limiter = createRateLimiter({ windowMs: 60_000, maxHits: 2 });
+  const options = {
+    env: CONFIGURED_ENV,
+    ip: "",
+    rateLimiter: limiter,
+    now: 5_000,
+    verifyCaptcha: async () => true,
+    sendResendEmail: async () => ({ ok: true }),
+  };
+
+  assert.equal((await handleContactForm(VALID_PAYLOAD, options)).statusCode, 200);
+  assert.equal((await handleContactForm(VALID_PAYLOAD, { ...options, ip: null })).statusCode, 200);
+  const limited = await handleContactForm(VALID_PAYLOAD, { ...options, ip: "   " });
+  assert.equal(limited.statusCode, 429);
+  assert.equal(limiter.size(), 1);
+});
+
+test("M1: rate limiter prunes expired entries (#37)", () => {
+  const limiter = createRateLimiter({ windowMs: 1_000, maxHits: 8 });
+  assert.equal(limiter.isLimited("198.51.100.1", 0), false);
+  assert.equal(limiter.isLimited("198.51.100.2", 0), false);
+  assert.equal(limiter.size(), 2);
+
+  assert.equal(limiter.isLimited("198.51.100.3", 2_000), false);
+  assert.equal(limiter.size(), 1);
+});
+
+test("L2: oversized fields return 400 instead of truncating (#37)", () => {
+  const longMessage = "m".repeat(MAX_MESSAGE + 1);
+  const longSubject = "s".repeat(MAX_SUBJECT + 1);
+  const longName = "n".repeat(MAX_NAME + 1);
+
+  assert.equal(parseFormPayload({ ...VALID_PAYLOAD, message: longMessage }).error, FIELD_TOO_LONG_ERROR);
+  assert.equal(parseFormPayload({ ...VALID_PAYLOAD, subject: longSubject }).error, FIELD_TOO_LONG_ERROR);
+  assert.equal(parseFormPayload({ ...VALID_PAYLOAD, firstName: longName }).error, FIELD_TOO_LONG_ERROR);
+
+  const okAtLimit = parseFormPayload({ ...VALID_PAYLOAD, message: "m".repeat(MAX_MESSAGE) });
+  assert.equal(okAtLimit.fields.message.length, MAX_MESSAGE);
+});
+
+test("L2: form inputs expose matching maxlength attributes (#37)", () => {
+  const pages = ["index.html", "birthday.html", "birthday-parties.html"];
+  for (const fileName of pages) {
+    const html = fs.readFileSync(path.join(PROJECT_ROOT, fileName), "utf8");
+    assert.match(html, /id="first-name"[^>]*maxlength="80"/);
+    assert.match(html, /id="last-name"[^>]*maxlength="80"/);
+    assert.match(html, /id="email"[^>]*maxlength="254"/);
+    assert.match(html, /id="phone"[^>]*maxlength="40"/);
+    assert.match(html, /id="subject"[^>]*maxlength="200"/);
+    assert.match(html, /id="message"[^>]*maxlength="5000"/);
+  }
+});
+
+test("L3: siteverify requires success===true and allowed hostname (#37)", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    return {
+      ok: true,
+      async json() {
+        return { success: true, hostname: "duckinggravity.com" };
+      },
+    };
+  };
+  assert.equal(await defaultVerifyCaptcha("tok", "sec", fetchImpl), true);
+  assert.equal(calls[0].init.signal instanceof AbortSignal, true);
+
+  assert.equal(
+    await defaultVerifyCaptcha("tok", "sec", async () => ({
+      ok: true,
+      async json() {
+        return { success: "true", hostname: "duckinggravity.com" };
+      },
+    })),
+    false,
+  );
+  assert.equal(
+    await defaultVerifyCaptcha("tok", "sec", async () => ({
+      ok: true,
+      async json() {
+        return { success: true, hostname: "evil.example" };
+      },
+    })),
+    false,
+  );
+  assert.equal(
+    await defaultVerifyCaptcha("tok", "sec", async () => ({
+      ok: true,
+      async json() {
+        return { success: true, hostname: "deploy-preview-99--duckinggravity.netlify.app" };
+      },
+    })),
+    true,
+  );
+  assert.equal(
+    await defaultVerifyCaptcha("tok", "sec", async () => ({
+      ok: true,
+      async json() {
+        return { success: true, hostname: "localhost" };
+      },
+    })),
+    true,
+  );
+});
+
+test("L3: isAllowedSiteHostname covers apex, www, Netlify previews, and local harness (#37)", () => {
+  assert.equal(isAllowedSiteHostname("duckinggravity.com"), true);
+  assert.equal(isAllowedSiteHostname("www.duckinggravity.com"), true);
+  assert.equal(isAllowedSiteHostname("duckinggravity.netlify.app"), true);
+  assert.equal(isAllowedSiteHostname("deploy-preview-12--duckinggravity.netlify.app"), true);
+  assert.equal(isAllowedSiteHostname("feature-branch--duckinggravity.netlify.app"), true);
+  assert.equal(isAllowedSiteHostname("localhost"), true);
+  assert.equal(isAllowedSiteHostname("127.0.0.1"), true);
+  assert.equal(isAllowedSiteHostname("evil.com"), false);
+  assert.equal(isAllowedSiteHostname("duckinggravity.com.evil.com"), false);
+  assert.equal(isAllowedSiteHostname(""), false);
+});
+
+test("L4: stripHeaderNewlines removes CR/LF/LS/PS/NUL/controls (#37)", () => {
+  assert.equal(stripHeaderNewlines("Hello\r\nWorld\u2028\u2029\u0000there"), "Hello World there");
+  assert.equal(sanitizeDisplayName("Ada\r\nLovelace"), "Ada Lovelace");
+  const parsed = parseFormPayload({
+    ...VALID_PAYLOAD,
+    firstName: "Ada\n",
+    lastName: "Love\rlace",
+    subject: "Hi\u2028there\u0000",
+  });
+  assert.equal(parsed.fields.firstName, "Ada");
+  assert.equal(parsed.fields.lastName, "Love lace");
+  assert.equal(parsed.fields.subject, "Hi there");
+});
+
+test("L4: email validation rejects angle brackets and malformed addresses (#37)", () => {
+  assert.equal(parseFormPayload({ ...VALID_PAYLOAD, email: "<ada@example.com>" }).error, "Invalid form submission");
+  assert.equal(parseFormPayload({ ...VALID_PAYLOAD, email: "ada@example" }).error, "Invalid form submission");
+  assert.equal(parseFormPayload({ ...VALID_PAYLOAD, email: "ada example@example.com" }).error, "Invalid form submission");
+  assert.equal(parseFormPayload({ ...VALID_PAYLOAD, email: "ada@example.com" }).fields.email, "ada@example.com");
+  assert.equal(parseFormPayload({ ...VALID_PAYLOAD, email: "ada.o'neill+class@example.com" }).fields.email, "ada.o'neill+class@example.com");
+});
+
+test("L5: outbound Resend fetch uses AbortSignal.timeout (#37)", async () => {
+  let seen;
+  await defaultSendResendEmail(
+    { from: "a", to: ["b"], subject: "c", text: "d" },
+    "re_test",
+    async (_url, init) => {
+      seen = init;
+      return { ok: true };
+    },
+  );
+  assert.equal(seen.signal instanceof AbortSignal, true);
+  assert.equal(OUTBOUND_TIMEOUT_MS, 8000);
+});
+
+test("L5: captcha timeout fails closed without sending mail (#37)", async () => {
+  const sendCalls = [];
+  const response = await handleContactForm(VALID_PAYLOAD, {
+    env: CONFIGURED_ENV,
+    verifyCaptcha: async () => {
+      throw new DOMException("The operation was aborted", "TimeoutError");
+    },
+    sendResendEmail: async (payload) => {
+      sendCalls.push(payload);
+    },
+  });
+  assert.equal(response.statusCode, 400);
+  assert.equal(parseBody(response).error, "Verification failed");
+  assert.equal(sendCalls.length, 0);
+});
+
+test("L5: Resend timeout returns generic 502 (#37)", async () => {
+  const response = await handleContactForm(VALID_PAYLOAD, {
+    env: CONFIGURED_ENV,
+    verifyCaptcha: async () => true,
+    sendResendEmail: async () => {
+      throw new DOMException("The operation was aborted", "TimeoutError");
+    },
+  });
+  assert.equal(response.statusCode, 502);
+  assert.equal(parseBody(response).error, "Unable to send message");
+  assert.doesNotMatch(response.body, /TimeoutError|aborted|Resend/);
+});
+
+test("L1: Content-Type must be application/json (#37)", () => {
+  assert.equal(isJsonContentType("application/json"), true);
+  assert.equal(isJsonContentType("application/json; charset=utf-8"), true);
+  assert.equal(isJsonContentType("text/plain"), false);
+  assert.equal(isJsonContentType(""), false);
+  assert.equal(isJsonContentType(null), false);
+});
+
+test("L1: Origin allowlist rejects foreign origins when present (#37)", () => {
+  assert.equal(isAllowedOriginHeader(undefined), true);
+  assert.equal(isAllowedOriginHeader(""), true);
+  assert.equal(isAllowedOriginHeader("https://duckinggravity.com"), true);
+  assert.equal(isAllowedOriginHeader("https://www.duckinggravity.com"), true);
+  assert.equal(isAllowedOriginHeader("https://deploy-preview-1--duckinggravity.netlify.app"), true);
+  assert.equal(isAllowedOriginHeader("http://localhost:8888"), true);
+  assert.equal(isAllowedOriginHeader("http://127.0.0.1:8888"), true);
+  assert.equal(isAllowedOriginHeader("https://evil.example"), false);
+  assert.equal(isAllowedOriginHeader("null"), false);
+});
+
+test("L1: wrapper enforces Content-Type and Origin before handling (#37)", async () => {
+  const contactForm = (await import(pathToFileURL(WRAPPER_PATH).href)).default;
+
+  const badType = await contactForm(
+    new Request("https://duckinggravity.com/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify(VALID_PAYLOAD),
+    }),
+  );
+  assert.equal(badType.status, 415);
+
+  const badOrigin = await contactForm(
+    jsonRequest(VALID_PAYLOAD, { Origin: "https://evil.example" }),
+  );
+  assert.equal(badOrigin.status, 403);
+
+  // Missing Origin + JSON Content-Type reaches handler; unconfigured env in this
+  // process yields 503 (secrets not loaded) rather than Origin/CT rejection.
+  const noOrigin = await contactForm(jsonRequest(VALID_PAYLOAD));
+  assert.equal(noOrigin.status, 503);
+  assert.equal((await noOrigin.json()).error, "Contact form is not configured");
 });
