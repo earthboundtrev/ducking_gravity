@@ -118,6 +118,13 @@ test("handler applies availability batch using payload schedule IDs", async () =
   }
 });
 
+/** YYYY-MM-DD offset from today in UTC (matches managed defaultWindow / slotWithinWindow). */
+function ymdDaysFromToday(days) {
+  const today = new Date().toISOString().slice(0, 10);
+  const [year, month, day] = today.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
 test("strong Blob reads retain rapid managed upserts across destinations (#9)", async () => {
   const stored = new Map();
   const strongStore = {
@@ -134,18 +141,21 @@ test("strong Blob reads retain rapid managed upserts across destinations (#9)", 
   const availabilityLib = require("../netlify/functions/lib/smartastro-availability");
   const previousSecret = process.env.MARKETING_SYNC_SHARED_SECRET;
   process.env.MARKETING_SYNC_SHARED_SECRET = "test-secret";
+  // Derive slot dates from today so the fixture stays inside defaultWindow() (#36).
+  // Shape matches the #9 regression: weekly cadence across three destinations, including isClosed.
+  const today = ymdDaysFromToday(0);
   const schedules = [
-    ["homeschool-foundations", "Homeschool Foundations", 1740, "2026-09-01", false],
-    ["homeschool-foundations", "Homeschool Foundations", 1739, "2026-09-08", false],
-    ["homeschool-foundations", "Homeschool Foundations", 1743, "2026-09-15", false],
-    ["homeschool-foundations", "Homeschool Foundations", 1741, "2026-09-22", false],
-    ["junior-homeschool-foundations", "Junior Homeschool Foundations", 1736, "2026-09-03", false],
-    ["junior-homeschool-foundations", "Junior Homeschool Foundations", 1738, "2026-09-10", false],
-    ["junior-homeschool-foundations", "Junior Homeschool Foundations", 1735, "2026-09-17", false],
-    ["junior-homeschool-foundations", "Junior Homeschool Foundations", 1737, "2026-09-24", false],
-    ["juniors-act-classes", "Junior ACT!", 1731, "2026-09-02", true],
-    ["juniors-act-classes", "Junior ACT!", 1732, "2026-09-09", true],
-    ["juniors-act-classes", "Junior ACT!", 1734, "2026-09-23", true],
+    ["homeschool-foundations", "Homeschool Foundations", 1740, ymdDaysFromToday(0), false],
+    ["homeschool-foundations", "Homeschool Foundations", 1739, ymdDaysFromToday(7), false],
+    ["homeschool-foundations", "Homeschool Foundations", 1743, ymdDaysFromToday(14), false],
+    ["homeschool-foundations", "Homeschool Foundations", 1741, ymdDaysFromToday(21), false],
+    ["junior-homeschool-foundations", "Junior Homeschool Foundations", 1736, ymdDaysFromToday(2), false],
+    ["junior-homeschool-foundations", "Junior Homeschool Foundations", 1738, ymdDaysFromToday(9), false],
+    ["junior-homeschool-foundations", "Junior Homeschool Foundations", 1735, ymdDaysFromToday(16), false],
+    ["junior-homeschool-foundations", "Junior Homeschool Foundations", 1737, ymdDaysFromToday(23), false],
+    ["juniors-act-classes", "Junior ACT!", 1731, ymdDaysFromToday(1), true],
+    ["juniors-act-classes", "Junior ACT!", 1732, ymdDaysFromToday(8), true],
+    ["juniors-act-classes", "Junior ACT!", 1734, ymdDaysFromToday(22), true],
   ];
 
   try {
@@ -156,8 +166,8 @@ test("strong Blob reads retain rapid managed upserts across destinations (#9)", 
         source: "smartastro",
         generatedAt: timestamp,
         destinationKey,
-        windowStart: "2026-08-15",
-        windowEnd: "2026-09-25",
+        windowStart: today,
+        windowEnd: "2099-12-31",
         scheduleId,
         className,
         startsAt: `${date}T18:00:00.000Z`,
