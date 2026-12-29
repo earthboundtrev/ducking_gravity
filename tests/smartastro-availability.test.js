@@ -239,23 +239,15 @@ test("managed homepage popup destinations exist in index.html", () => {
   assert.doesNotMatch(html, /Aerial Photography \(manual promo\)/);
   assert.doesNotMatch(html, /calendar\?class=2012/);
 
-  const sleighStart = html.indexOf('data-slide="0"');
-  const weeklyStart = html.indexOf('data-slide="1"');
-  assert.ok(
-    sleighStart !== -1 && weeklyStart > sleighStart,
-    "expected Sleigh the Sky, then weekly classes",
-  );
-
-  const sleighSlide = html.slice(sleighStart, weeklyStart);
-  assert.match(sleighSlide, /sleigh_the_sky_dec_2026\.png/);
+  assert.doesNotMatch(html, /sleigh_the_sky_dec_2026\.png/);
+  assert.doesNotMatch(html, /Sleigh the Sky \(manual promo\)/);
   for (const classId of [2108, 2109, 2110, 2111, 2112, 2113]) {
-    assert.match(sleighSlide, new RegExp(`calendar\\?class=${classId}`));
+    assert.doesNotMatch(html, new RegExp(`calendar\\?class=${classId}`));
   }
-  assert.doesNotMatch(sleighSlide, /data-smartastro-popup-destination=/);
 
   assert.match(
     html,
-    /<div class="popup-carousel-slide" data-slide="1" data-smartastro-popup-destination="homepage-all-classes-week">/,
+    /<div class="popup-carousel-slide active" data-slide="0" data-smartastro-popup-destination="homepage-all-classes-week">/,
   );
   assert.equal(
     (html.match(/data-smartastro-popup-destination="/g) || []).length,
@@ -272,7 +264,6 @@ test("events page no longer features passed Parents Night Out", () => {
   assert.doesNotMatch(html, /December 12, 2026/);
   assert.doesNotMatch(html, /PNO_nov_14_flyer\.png/);
   assert.doesNotMatch(html, /calendar\?class=2008/);
-  assert.doesNotMatch(html, /There are no camps or special events scheduled right now/);
   assert.doesNotMatch(html, /id="showcase-autumn-in-the-air"/);
   assert.doesNotMatch(html, /showcase_autmmn_in_the_air\.png/);
   assert.doesNotMatch(html, /calendar\?class=1908/);
@@ -285,15 +276,15 @@ test("events page no longer features passed Aerial Photography", () => {
   assert.doesNotMatch(html, /calendar\?class=2012/);
 });
 
-test("events page features Sleigh the Sky", () => {
+test("events page no longer features passed Sleigh the Sky", () => {
   const html = fs.readFileSync(path.join(PROJECT_ROOT, "events.html"), "utf8");
-  const sleighAt = html.indexOf('id="sleigh-the-sky"');
-  const classesAt = html.indexOf("Classes & Workshops");
-  assert.ok(sleighAt !== -1 && classesAt > sleighAt);
-  assert.match(html, /sleigh_the_sky_dec_2026\.png/);
+  assert.doesNotMatch(html, /id="sleigh-the-sky"/);
+  assert.doesNotMatch(html, /sleigh_the_sky_dec_2026\.png/);
   for (const classId of [2108, 2109, 2110, 2111, 2112, 2113]) {
-    assert.match(html, new RegExp(`calendar\\?class=${classId}`));
+    assert.doesNotMatch(html, new RegExp(`calendar\\?class=${classId}`));
   }
+  assert.doesNotMatch(html, /Sleigh the Sky/);
+  assert.match(html, /There are no camps or special events scheduled right now/);
 });
 
 test("homepage popup ACT dropdown uses expanded ACT label (#13, #17)", () => {
