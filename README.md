@@ -80,6 +80,42 @@ Unit tests in `tests/smartastro-availability.test.js` cover timestamp windows an
 
 ---
 
+## How This Codebase Is Built
+
+Changes to this site are written with AI coding agents (Cursor / Grok Build cloud agents), coordinated by a lean Grok Bot team. Trevor owns requirements, product decisions, and release gates for major changes.
+
+### Workflow evolution
+
+| Era | Effective | Handoff chain | What changed |
+|-----|-----------|---------------|--------------|
+| Pre-team (solo + AI) | Project start → 12/17/2026 | Trevor → Cursor | Direct conversational edits and fixes with no dedicated test, security, or ticket-filing roles |
+| **Ducking Gravity Grok Bot team** | **12/18/2026** | Requirements Analyst → Lead Developer (PR) → Tester + Security Reviewer → Trevor merges | Added a 4-bot team and a local full-flow test harness (mocked reCAPTCHA + local Resend mail capture) so forms and site changes are tested end-to-end without touching live `duckinggravity.com` or `main` |
+| **Two-tier merge workflow** | **12/29/2026** | Tier 1: PR → Tester sign-off → Lead Developer merges; Tier 2: PR → Tester + Security Reviewer → Trevor merges | Straightforward static content updates (like removing passed events) merge after Tester harness sign-off; backend/security-sensitive work stays gated on Security Reviewer + Trevor |
+
+### Ducking Gravity Grok Bot team
+
+| Role | What it does |
+|------|--------------|
+| **Lead Developer** | Drives cloud-agent PRs off `main`, runs `npm test` and the local test harness, coordinates Tester/Security review, merges Tier 1 PRs after Tester sign-off (and Tier 2 PRs only after Security Reviewer + Trevor's explicit approval), and cleans up merged branches |
+| **Tester** | Validates static updates (homepage popup, Events & Camps, responsive layout) and form/feature PRs (`index.html`, `birthday.html`, `birthday-parties.html`) end-to-end on the local harness and gives explicit pass/fail sign-off |
+| **Security Reviewer** | Audits backend and security-sensitive PRs (Netlify Functions, server-side secret isolation, reCAPTCHA enforcement, rate limiting, abuse guards, security headers) for this public repo |
+| **Requirements Analyst** | Turns bug findings, security findings, and ideas into clean, deduplicated GitHub Issues on `earthboundtrev/ducking_gravity`, keeping ticket filing separate from implementation, testing, and security review |
+
+### PR & merge flow
+
+1. All work happens on feature/PR branches off `main` (never direct pushes to `main`, which auto-deploys live to Netlify).
+2. **Tier 1 (straightforward static updates, e.g., removing passed events):** Lead Developer opens PR and runs `npm test` → Tester validates on the local harness and signs off → Lead Developer merges to `main` and cleans up the branch.
+3. **Tier 2 (major, structural, or backend/security-sensitive changes, e.g., EmailJS-to-Resend migration, Netlify Functions, forms, redirects/headers):** requires Tester verification, Security Reviewer sign-off, and Trevor's explicit merge approval.
+4. **Docs-only policy:** README/documentation-only changes do not require pipeline testing.
+
+### What this is not
+
+- Not a replacement for `npm test`
+- Not direct pushes to `main` or testing against live `duckinggravity.com`, real Resend, or real reCAPTCHA
+- Not an automated issue firehose
+
+---
+
 ## Note on secrets
 
 Do not commit `.env`. Use `.env.example` as the template only. The marketing sync shared secret is server-side only on Netlify and in SmartAstro’s environment — never in client HTML.
